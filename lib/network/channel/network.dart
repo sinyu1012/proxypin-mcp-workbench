@@ -84,7 +84,17 @@ class Server extends Network {
   Future<ServerSocket> bind(int port) async {
     serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port);
     serverSubscription = serverSocket.listen((socket) {
-      var channel = Channel(socket);
+      late final Channel channel;
+      try {
+        channel = Channel(socket);
+      } on OSError catch (error, stackTrace) {
+        // A client can disconnect between accept() and reading its peer
+        // address. Ignore that already-dead socket instead of surfacing an
+        // unhandled exception that can interrupt the proxy listener.
+        logger.w('Accepted socket closed before peer inspection', error: error, stackTrace: stackTrace);
+        socket.destroy();
+        return;
+      }
       _connections.add(channel);
 
       socket.done.whenComplete(() => _connections.remove(channel));

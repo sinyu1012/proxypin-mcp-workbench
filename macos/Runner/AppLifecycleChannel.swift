@@ -368,7 +368,10 @@ final class SystemProxyChannel {
     }
 
     private static func endpoint(from value: Any?) throws -> ProxyEndpoint? {
-        guard let value else { return nil }
+        // Flutter's standard codec represents a Dart `null` nested inside a
+        // map as `NSNull`, not Swift `nil`. A disabled HTTP/HTTPS endpoint is
+        // therefore a valid empty snapshot and must not abort first-hop setup.
+        guard let value, !(value is NSNull) else { return nil }
         guard let map = value as? [String: Any],
               let host = map["host"] as? String,
               !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

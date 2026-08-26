@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
+import 'package:proxypin/network/bin/capture_mode.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/components/manager/hosts_manager.dart';
@@ -37,8 +38,9 @@ import 'filter.dart';
 /// 2023/10/8
 class Setting extends StatefulWidget {
   final ProxyServer proxyServer;
+  final CaptureModeController captureModes;
 
-  const Setting({super.key, required this.proxyServer});
+  const Setting({super.key, required this.proxyServer, required this.captureModes});
 
   @override
   State<Setting> createState() => _SettingState();
@@ -91,6 +93,7 @@ class _SettingState extends State<Setting> {
       menuChildren: [
         _ProxyMenu(
           proxyServer: widget.proxyServer,
+          captureModes: widget.captureModes,
           onFirstHopChanged: () => setState(() {}),
         ),
         item(localizations.domainFilter, onPressed: hostFilter),
@@ -189,9 +192,10 @@ class _SettingState extends State<Setting> {
 ///代理菜单
 class _ProxyMenu extends StatefulWidget {
   final ProxyServer proxyServer;
+  final CaptureModeController captureModes;
   final VoidCallback? onFirstHopChanged;
 
-  const _ProxyMenu({required this.proxyServer, this.onFirstHopChanged});
+  const _ProxyMenu({required this.proxyServer, required this.captureModes, this.onFirstHopChanged});
 
   @override
   State<StatefulWidget> createState() => _ProxyMenuState();
@@ -355,37 +359,20 @@ class _ProxyMenuState extends State<_ProxyMenu> {
           scale: 0.75,
           child: Switch(
               hoverColor: Colors.transparent,
-              value: configuration.enableSystemProxy,
-              onChanged: _systemProxyTransitioning || widget.proxyServer.isStarting
+              value: widget.captureModes.localEnabled,
+              onChanged: _systemProxyTransitioning || widget.captureModes.transitioning
                   ? null
                   : (val) async {
-                      final previousValue = configuration.enableSystemProxy;
                       setState(() {
-                        configuration.enableSystemProxy = val;
                         _systemProxyTransitioning = true;
                       });
                       try {
-                        final result = await widget.proxyServer.setSystemProxyEnable(val);
+                        await widget.captureModes.setLocalEnabled(val);
                         if (!mounted) return;
                         setState(() {
                           changed = true;
                         });
-                        if (result.isOverridden) {
-                          final effective = result.effectiveProxy;
-                          final endpoint =
-                              effective == null ? localizations.other : '${effective.host}:${effective.port}';
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(localizations.systemProxyOverridden(endpoint)),
-                              duration: const Duration(seconds: 9),
-                            ),
-                          );
-                        }
                       } catch (error) {
-                        configuration.enableSystemProxy = widget.proxyServer.systemProxyActivation.state ==
-                                SystemProxyActivationState.recoveryRequired
-                            ? true
-                            : previousValue;
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(error.toString())),
@@ -418,7 +405,7 @@ class _ProxyMenuState extends State<_ProxyMenu> {
           child: Switch(
               hoverColor: Colors.transparent,
               value: widget.proxyServer.systemProxyRoutingLocked,
-              onChanged: _systemProxyTransitioning || widget.proxyServer.isStarting
+              onChanged: _systemProxyTransitioning || widget.proxyServer.isStarting || widget.captureModes.localEnabled
                   ? null
                   : (val) async {
                       setState(() {

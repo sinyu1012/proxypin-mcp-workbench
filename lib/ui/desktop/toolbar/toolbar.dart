@@ -18,6 +18,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:proxypin/network/bin/capture_mode.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/multi_window.dart';
@@ -38,8 +39,9 @@ import '../request/list.dart';
 class Toolbar extends StatefulWidget {
   final ProxyServer proxyServer;
   final GlobalKey<DesktopRequestListState> requestListStateKey;
+  final CaptureModeController captureModes;
 
-  const Toolbar(this.proxyServer, this.requestListStateKey, {super.key});
+  const Toolbar(this.proxyServer, this.requestListStateKey, this.captureModes, {super.key});
 
   @override
   State<StatefulWidget> createState() {
@@ -106,6 +108,21 @@ class _ToolbarState extends State<Toolbar> {
     }
   }
 
+  Future<void> _toggleCaptureMode({required bool local, required bool enabled}) async {
+    try {
+      if (local) {
+        await widget.captureModes.setLocalEnabled(enabled);
+      } else {
+        await widget.captureModes.setExternalEnabled(enabled);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString()), duration: const Duration(seconds: 9)),
+      );
+    }
+  }
+
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(onKeyEvent);
@@ -116,8 +133,31 @@ class _ToolbarState extends State<Toolbar> {
   Widget build(BuildContext context) {
     return Row(children: [
       Padding(padding: EdgeInsets.only(left: Platform.isMacOS ? 83 : 20)),
-      SocketLaunch(proxyServer: widget.proxyServer, startup: widget.proxyServer.configuration.startup),
-      const Padding(padding: EdgeInsets.only(left: 18)),
+      SocketLaunch(proxyServer: widget.proxyServer, startup: false, showButton: false),
+      ListenableBuilder(
+        listenable: widget.captureModes,
+        builder: (_, __) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CaptureModeButton(
+              key: const ValueKey('external-capture-toggle'),
+              label: localizations.requests,
+              enabled: widget.captureModes.externalEnabled,
+              transitioning: widget.captureModes.transitioning,
+              onPressed: (enabled) => _toggleCaptureMode(local: false, enabled: enabled),
+            ),
+            const SizedBox(width: 4),
+            _CaptureModeButton(
+              key: const ValueKey('local-capture-toggle'),
+              label: localizations.localCapture,
+              enabled: widget.captureModes.localEnabled,
+              transitioning: widget.captureModes.transitioning,
+              onPressed: (enabled) => _toggleCaptureMode(local: true, enabled: enabled),
+            ),
+          ],
+        ),
+      ),
+      const Padding(padding: EdgeInsets.only(left: 12)),
       IconButton(tooltip: localizations.clear, icon: const Icon(Icons.delete_outline, size: 21), onPressed: _onClear),
       const Padding(padding: EdgeInsets.only(left: 18)),
       SslWidget(proxyServer: widget.proxyServer), // SSL配置
@@ -128,7 +168,7 @@ class _ToolbarState extends State<Toolbar> {
         label: const Text('Mock'),
       ),
       const Padding(padding: EdgeInsets.only(left: 12)),
-      Setting(proxyServer: widget.proxyServer), // 设置
+      Setting(proxyServer: widget.proxyServer, captureModes: widget.captureModes), // 设置
       const Padding(padding: EdgeInsets.only(left: 18)),
       IconButton(
           tooltip: localizations.mobileConnect,
@@ -147,5 +187,40 @@ class _ToolbarState extends State<Toolbar> {
         builder: (context) {
           return PhoneConnect(proxyServer: widget.proxyServer, hosts: hosts);
         });
+  }
+}
+
+class _CaptureModeButton extends StatelessWidget {
+  final String label;
+  final bool enabled;
+  final bool transitioning;
+  final ValueChanged<bool> onPressed;
+
+  const _CaptureModeButton({
+    super.key,
+    required this.label,
+    required this.enabled,
+    required this.transitioning,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled ? Colors.red : Theme.of(context).colorScheme.primary;
+    return Tooltip(
+      message: '${enabled ? AppLocalizations.of(context)!.stop : AppLocalizations.of(context)!.start} $label',
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 34),
+        ),
+        onPressed: transitioning ? null : () => onPressed(!enabled),
+        icon: transitioning
+            ? const SizedBox.square(dimension: 15, child: CircularProgressIndicator(strokeWidth: 1.8))
+            : Icon(enabled ? Icons.stop : Icons.play_arrow_sharp, size: 20),
+        label: Text(label, style: const TextStyle(fontSize: 13)),
+      ),
+    );
   }
 }

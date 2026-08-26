@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
+import 'package:proxypin/network/bin/capture_mode.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/bin/listener.dart';
 import 'package:proxypin/network/bin/server.dart';
@@ -77,6 +78,7 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
   Timer? _captureFlushTimer;
 
   late ProxyServer proxyServer = ProxyServer(widget.configuration);
+  late final CaptureModeController captureModes = CaptureModeController.forProxyServer(proxyServer);
   late NetworkTabController panel;
 
   //ProxyServer 状态变化订阅（确保 MCP 启停代理后 UI 同步）
@@ -86,6 +88,7 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
 
   @override
   void onRequest(Channel channel, HttpRequest request) {
+    if (!captureModes.capturesSource(request.sourceIp)) return;
     _pendingRequests.add((channel: channel, request: request));
     _scheduleCaptureFlush();
 
@@ -104,6 +107,8 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
 
   @override
   void onResponse(ChannelContext channelContext, HttpResponse response) {
+    final request = response.request ?? channelContext.currentRequest;
+    if (!captureModes.capturesSource(request?.sourceIp)) return;
     _pendingResponses.add((context: channelContext, response: response));
     _scheduleCaptureFlush();
   }
@@ -163,6 +168,7 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
     _selectIndex.addListener(_handleNavigationChanged);
     proxyServer.addListener(this);
     panel = NetworkTabController(tabStyle: const TextStyle(fontSize: 16), proxyServer: proxyServer);
+    unawaited(_initializeCaptureModes());
     _remoteHistorySubscription = HistoryStorage.onRemoteImported.listen((_) {
       if (mounted) {
         _selectIndex.value = DesktopNavigationIndex.history;
@@ -204,7 +210,20 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
     _selectIndex.removeListener(_handleNavigationChanged);
     _selectIndex.dispose();
     _captureViewMode.dispose();
+    captureModes.dispose();
     super.dispose();
+  }
+
+  Future<void> _initializeCaptureModes() async {
+    try {
+      await captureModes.initialize();
+    } catch (error, stackTrace) {
+      logger.e('初始化独立抓包模式失败', error: error, stackTrace: stackTrace);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString()), duration: const Duration(seconds: 9)),
+      );
+    }
   }
 
   void _handleNavigationChanged() {
@@ -251,8 +270,8 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
                       color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
                       width: Platform.isMacOS ? 0.2 : 0.55))),
           child: Platform.isMacOS
-              ? Toolbar(proxyServer, requestListStateKey)
-              : WindowsToolbar(title: Toolbar(proxyServer, requestListStateKey)),
+              ? Toolbar(proxyServer, requestListStateKey, captureModes)
+              : WindowsToolbar(title: Toolbar(proxyServer, requestListStateKey, captureModes)),
         )),
         body: Row(
           children: [

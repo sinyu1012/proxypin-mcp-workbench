@@ -46,6 +46,7 @@ class SocketLaunch extends StatefulWidget {
   final Function? onStop;
 
   final bool serverLaunch; //是否启动代理服务器
+  final bool showButton;
 
   const SocketLaunch(
       {super.key,
@@ -54,7 +55,8 @@ class SocketLaunch extends StatefulWidget {
       this.onStart,
       this.onStop,
       this.startup = true,
-      this.serverLaunch = true});
+      this.serverLaunch = true,
+      this.showButton = true});
 
   @override
   State<StatefulWidget> createState() => _SocketLaunchState();
@@ -332,6 +334,7 @@ class _SocketLaunchState extends State<SocketLaunch>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.showButton) return const SizedBox.shrink();
     Color primaryColor = Theme.of(context).colorScheme.primary;
     return IconButton(
         tooltip: started ? localizations.stop : localizations.start,

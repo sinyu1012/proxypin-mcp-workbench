@@ -113,6 +113,10 @@ class Configuration {
   //默认是否启动
   bool startup = false;
 
+  //桌面端两个独立抓包入口的持久化选择。代理监听仍由两者共享。
+  bool externalCaptureEnabled = true;
+  bool localCaptureEnabled = false;
+
   Configuration._();
 
   /// 单例
@@ -150,6 +154,9 @@ class Configuration {
     }
     chainSystemProxy = config['chainSystemProxy'] ?? true;
     firstHopProxyMode = config['firstHopProxyMode'] == true;
+    externalCaptureEnabled = config['externalCaptureEnabled'] ?? startup;
+    localCaptureEnabled =
+        config['localCaptureEnabled'] ?? (startup && enableSystemProxy && (!Platform.isMacOS || firstHopProxyMode));
     if (config['systemProxyBackup'] is Map) {
       systemProxyBackup = SystemProxySnapshot.fromJson(
         Map<String, dynamic>.from(config['systemProxyBackup']),
@@ -284,6 +291,8 @@ class Configuration {
       'port': port,
       'enableSsl': enableSsl,
       'startup': startup,
+      'externalCaptureEnabled': externalCaptureEnabled,
+      'localCaptureEnabled': localCaptureEnabled,
       'enableSystemProxy': enableSystemProxy,
       'enableSocks5': enableSocks5,
       'proxyPassDomains': proxyPassDomains,

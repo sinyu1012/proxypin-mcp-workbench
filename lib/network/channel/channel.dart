@@ -154,11 +154,11 @@ class Channel {
   ///写入并关闭此channel
   Future<void> writeAndClose(ChannelContext channelContext, Object obj) async {
     await write(channelContext, obj);
-    close();
+    await close();
   }
 
   ///关闭此channel
-  void close() async {
+  Future<void> close() async {
     if (isClosed) {
       return;
     }

@@ -316,8 +316,13 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
   @override
   channelInactive(ChannelContext channelContext, Channel channel) async {
     await taskQueue.waitForAll();
-    channel.isOpen = false;
-    handler.channelInactive(channelContext, channel);
+    try {
+      handler.channelInactive(channelContext, channel);
+    } finally {
+      // A peer FIN only completes the socket's read side. Close our side too;
+      // otherwise the descriptor remains in CLOSE_WAIT indefinitely.
+      await channel.close();
+    }
   }
 }
 

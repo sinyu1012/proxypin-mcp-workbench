@@ -1,249 +1,146 @@
-# ProxyPin MCP
+# ProxyPin MCP Workbench
 
 [中文](README.md) | English
 
-> **This repo is an MCP-enhanced fork of [ProxyPin](https://github.com/wanghongenpin/proxypin).**  
-> It ships a built-in **MCP Server (Model Context Protocol)** on top of the full original feature set, letting AI clients (Claude, Cursor, Windsurf, etc.) connect directly to the running proxy, read capture data, and actively control interception and modification—no extra service or Python script needed.
+Inspect mobile app traffic with an AI assistant, organize captured APIs, and turn real responses into repeatable Mock scenarios.
 
----
+ProxyPin MCP Workbench builds on [ProxyPin](https://github.com/wanghongenpin/proxypin) and existing MCP forks. This fork adds a desktop workbench for capture projects, reusable capture plans, API catalogs, structured exports, Mock collections, and diagnostics. The goal is to make the work after capturing a request easier to repeat.
 
-## MCP Features
+## Download
 
-> **TL;DR**: Open ProxyPin, and AI can see every request you capture, help you analyze it, modify it, and release it—like Fiddler breakpoints, but controlled by AI.
+The published **v1.3.0** desktop builds are available here:
 
-### Connection
+| Platform | Download |
+| --- | --- |
+| macOS | [App ZIP](https://github.com/sinyu1012/proxypin-mcp-workbench/releases/download/v1.3.0/proxypin-mcp-workbench-macos-1.3.0.zip) |
+| Windows | [Installer](https://github.com/sinyu1012/proxypin-mcp-workbench/releases/download/v1.3.0/proxypin-mcp-workbench-windows-1.3.0-setup.exe) · [Portable ZIP](https://github.com/sinyu1012/proxypin-mcp-workbench/releases/download/v1.3.0/proxypin-mcp-workbench-windows-1.3.0.zip) |
 
-The MCP Server listens on port **9101** by default (SSE transport, no extra dependencies required).
+[Release notes](https://github.com/sinyu1012/proxypin-mcp-workbench/releases/tag/v1.3.0)
 
-Configure in Claude Desktop / Cursor / Windsurf:
+The macOS ZIP is Universal (Apple Silicon and Intel), ad-hoc signed, and not notarized by Apple. See the release notes for opening instructions and SHA-256 checksums.
 
-```json
-{
-  "mcpServers": {
-    "proxypin": {
-      "url": "http://127.0.0.1:9101/sse"
-    }
-  }
-}
-```
+**Source and download versions differ:** `main` includes changes made after v1.3.0, including separate local/external capture controls, a macOS system-proxy helper, and connection cleanup fixes. Those changes are not included in the v1.3.0 downloads.
 
-### Quick Debug: Raw JSON-RPC via `/message`
+The Workbench interface is still partly in Chinese, including some labels and buttons. MCP tool names and the examples below are in English; some tool descriptions and results remain Chinese.
 
-For quick testing or scripts, send raw JSON-RPC directly to the `/message` endpoint. No MCP client needed — just `curl`:
+## What you can do
 
-```bash
-# 1. Connect SSE to get a sessionId (separate terminal or background)
-curl -N http://127.0.0.1:9101/sse
-# → prints: event: endpoint\ndata: http://127.0.0.1:9101/message?sessionId=xxxxx
+- **Inspect real traffic with an assistant.** Search captured requests, read responses, compare requests, and generate request code through the local MCP server.
+- **Keep captures organized by task.** Save requests to project archives independently of the live request list, and keep capture plans with domain scopes and manual steps.
+- **Build an API catalog from captures.** Group methods and paths, inspect response fields, and identify authentication and pagination signals.
+- **Extract structured data.** Preview records from captured responses and export JSON or CSV in the Workbench. Exporting the pages you have captured does not establish that you have captured every page.
+- **Create reusable Mock scenarios.** Group response rewrite rules into scenarios, switch the active scenario, inspect hit counts, and diagnose why a rule matches or does not match.
+- **Inspect requests and responses side by side.** Use the desktop detail view and connection diagnostics while testing a phone or desktop app.
 
-# 2. Call any tool via POST /message?sessionId=xxxxx
-curl -X POST "http://127.0.0.1:9101/message?sessionId=xxxxx" \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"get_request_list","params":{}}'
+### Interface preview
 
-# 3. One-liner for stateless debugging (omit sessionId for fire-and-forget)
-curl -X POST http://127.0.0.1:9101/message \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"list_breakpoints","params":{}}'
-```
+These screenshots show the current Chinese interface with empty states or anonymous example data.
 
-**Tip**: The `/message` endpoint returns the JSON-RPC response directly in the HTTP body, so you can quickly inspect results without maintaining a persistent SSE connection. The `sessionId` is only needed if you want bi-directional SSE events (e.g. intercept notifications); for read-only tools (query, search, analysis), omitting it works fine.
+![Workbench with capture projects and API tools](docs/images/workbench-overview.png)
 
----
+![Mock scenario collections](docs/images/mock-scenarios.png)
 
-### Available MCP Tools (27 total)
+## Quick start
 
-#### 1. Basic Capture Query (9 tools)
+### 1. Open the desktop app and capture a request
 
-| Tool | Description |
-|------|-------------|
-| `get_request_list` | List captured requests with filters: domain, method, status code, keyword, pagination |
-| `get_request_detail` | Full details of a single request: headers, body, response, timing |
-| `get_request_body` | Fetch large request/response body content directly |
-| `get_request_stats` | Summary stats: domain distribution, status codes, methods, avg latency |
-| `search_requests` | Advanced search: URL/Body/Header keyword + time range |
-| `get_domain_summary` | Group by domain: unique paths, method distribution, avg latency |
-| `get_cookie_info` | Extract Cookie/Set-Cookie headers and analyze attributes |
-| `compare_requests` | Diff two requests: URL, Headers, Query params, Body, Status code |
-| `analyze_encrypted_content` | Detect Base64/Hex/URL-encoded/JWT content, compute entropy, hint at algorithm |
+Open the capture view and start capture. For a phone:
 
-#### 2. Replay & Code Generation (2 tools)
+1. Connect the phone and computer to the same local network.
+2. Set the phone's Wi-Fi HTTP proxy to the computer's LAN IP and the **HTTP proxy port shown in the app**. The default is **9099**.
+3. Verify HTTP forwarding first. To inspect HTTPS bodies, install the CA generated by your local ProxyPin instance and enable HTTPS decryption for the domains you are testing. On iOS, also enable full trust for that certificate in Certificate Trust Settings.
+4. Trigger one action in your own app or an app you are authorized to test, then check that its request appears.
 
-| Tool | Description |
-|------|-------------|
-| `replay_request` | Replay a captured request with optional header/body overrides; returns the live response |
-| `generate_code` | Convert a captured request to runnable code: Python / JavaScript / cURL / Go |
+Apps may reject user-installed CAs or use certificate pinning. Installing a CA does not guarantee HTTPS decryption. See the [capture setup guide](skills/proxypin-capture-workflow/references/capture-setup.md) for more detail (Chinese).
 
-#### 3. Breakpoint Interception · Modify & Release (5 tools, highlight)
+### 2. Check the local MCP connection
 
-> Fiddler-style breakpoints, but controlled by AI conversation.
+The desktop app starts the MCP server with the capture view. Its default address is **127.0.0.1:9101**, separate from the phone's HTTP proxy. On the **MCP Server** page, confirm that it is running, or press **Start** if it is stopped. Check the actual port there: if a port is occupied, the server tries higher ports.
 
-| Tool | Description |
-|------|-------------|
-| `add_breakpoint` | Add a breakpoint rule (URL regex + HTTP method + request/response phase) |
-| `list_breakpoints` | List all rules and their enabled state |
-| `remove_breakpoint` | Remove a rule by index |
-| `get_pending_intercepts` | View all currently paused requests/responses with full data |
-| `release_intercept` | Release an intercept with optional modifications: Headers, Body, StatusCode, or abort |
-
-**Typical workflow:**
-```
-AI → add_breakpoint url=".*api/login.*"
-   Trigger login in the App
-AI → get_pending_intercepts        ← reads the full intercepted request
-AI → release_intercept requestId=xxx body='{"user":"admin","pass":"test"}'
-   The modified request is forwarded to the server
-```
-
-#### 4. Rewrite Rule Management (3 tools)
-
-| Tool | Description |
-|------|-------------|
-| `list_rewrite_rules` | List all persistent rewrite rules |
-| `add_rewrite_rule` | Add a rule: replace body/headers, update params, redirect (5 types) |
-| `remove_rewrite_rule` | Remove a rule by index |
-
-#### 5. JS Script Management (3 tools)
-
-| Tool | Description |
-|------|-------------|
-| `list_scripts` | List all JS intercept scripts |
-| `get_script_content` | Read script source code |
-| `create_or_update_script` | AI writes/updates a JS script with `onRequest`/`onResponse`; takes effect immediately |
-
-#### 6. Security Analysis (3 tools)
-
-| Tool | Description |
-|------|-------------|
-| `find_sensitive_data` | Scan for phone numbers, ID cards, emails, JWT, Bearer tokens, API keys, passwords, private IPs |
-| `analyze_auth` | Extract Auth headers, API key headers, Cookie session tokens; auto-decode JWT payloads |
-| `extract_api_endpoints` | Group and normalize API paths (replace IDs/UUIDs with placeholders), count calls and status codes |
-
-## Known Issues
-
-### UI tearing when using Rewrite / Decrypt
-
-When request rewrite rules or request decryption are active, the UI may occasionally flicker or tear. This is caused by the large number of simultaneous state updates — the UI thread is shared with the capture engine. It does not affect capture data or rewrite correctness.
-
-### Occasional capture lag
-
-Under heavy traffic, the request list may briefly stutter when new requests arrive. This is most noticeable when thousands of requests are in the list. Workaround: use `clear_requests` (or the MCP `clear_requests` tool) periodically to keep the list manageable.
-
----
-
-## Capturing Claude Desktop traffic
-
-Claude Desktop (and other Electron-based apps) use Node.js which has its own certificate store. There are two approaches to intercept their HTTPS traffic with ProxyPin:
-
-### 1. Certificate trust (NODE_EXTRA_CA_CERTS)
-
-1. Export the ProxyPin CA certificate (the app menu → HTTPS → Export Root Certificate → PEM)
-2. Set the `NODE_EXTRA_CA_CERTS` environment variable before launching Claude:
-
-```cmd
-set NODE_EXTRA_CA_CERTS=C:\Users\1\Desktop\ProxyPinCA.pem
-claude-desktop
-```
-
-Or set it system-wide (persistent):
-
-```cmd
-setx NODE_EXTRA_CA_CERTS C:\Users\1\Desktop\ProxyPinCA.pem
-```
-
-Then restart Claude Desktop. All HTTPS requests from Claude will now be captured by ProxyPin.
-
-### 2. ProxyRule + ProxyBridge
-
-For more control (selective routing, no certificate store modification), use ProxyRule + ProxyBridge together:
-
-- **ProxyRule** — defines which requests to intercept (by domain, process, or URL pattern)
-- **ProxyBridge** — a companion tool that bridges Claude's traffic through ProxyPin's proxy without needing Node.js certificate changes
-
-Configure ProxyBridge to forward traffic through `127.0.0.1:9099` (ProxyPin's default proxy port), and set up a ProxyRule targeting `api.anthropic.com` (or `*` for all traffic). See the ProxyBridge documentation for setup details.
-
-> **Note**: Claude's MCP client connections are not routed through the OS proxy by default — configure the MCP server URL in Claude's `claude_desktop_config.json` instead (see [Connection](#connection) above).
-
----
-
-## Automated Build & Release
-
-GitHub Actions handles multi-platform builds with no local Flutter environment needed.
-
-### Workflows
-
-| File | Trigger | Output |
-|------|---------|--------|
-| `windows-build.yml` | Push to `mcp-main` / manual | Windows zip (CI validation) |
-| `release.yml` | `v*` tag push / manual | Windows zip + Setup.exe + Android APK → GitHub Release |
-
-### Release a new version
+Use the bundled Python helper for a simple connection check. It needs Python 3.10 or later and uses the standard library only. Clone this repository to get the helper; you can keep using the downloaded desktop app.
 
 ```bash
-git tag v1.2.8
-git push origin v1.2.8
-# GitHub Actions builds and creates the Release automatically (~15-25 min)
+git clone https://github.com/sinyu1012/proxypin-mcp-workbench.git
+cd proxypin-mcp-workbench
+
+python3 skills/proxypin-capture-workflow/scripts/proxypin_mcp.py health
+python3 skills/proxypin-capture-workflow/scripts/proxypin_mcp.py tools
+python3 skills/proxypin-capture-workflow/scripts/proxypin_mcp.py \
+  call search_requests '{"urlKeyword":"example.com","limit":20}'
 ```
 
-### Release Artifacts
+The shell examples use Bash syntax. On Windows, use Git Bash and the command for your Python installation. Replace `example.com` with your test domain. An empty search result is normal until matching traffic has been captured.
 
-- `proxypin-mcp-windows-{ver}.zip` — extract and run
-- `proxypin-mcp-windows-{ver}-setup.exe` — Inno Setup installer (EN/ZH)
-- `proxypin-mcp-android-{ver}.apk` — Android APK (release-signed if secrets configured, otherwise debug-signed)
+If the MCP page shows a different port, put `--base-url http://127.0.0.1:PORT` before `health`, `tools`, or `call`.
 
-### Android Signing (optional)
+### 3. Use it from an AI client
 
-Set these Secrets in GitHub → Settings → Secrets → Actions to enable release signing:
-
-| Secret | Description |
-|--------|-------------|
-| `ANDROID_KEYSTORE_BASE64` | Output of `base64 -w 0 your.keystore` |
-| `ANDROID_STORE_PASSWORD` | storePassword |
-| `ANDROID_KEY_ALIAS` | keyAlias |
-| `ANDROID_KEY_PASSWORD` | keyPassword |
-
-Without these secrets, the build automatically falls back to debug signing (sideloadable, not Play Store ready).
-
----
-
-## Original ProxyPin Features (fully preserved)
-
-- **All platforms**: Windows, Mac, Android, iOS, Linux
-- **QR code device pairing**: connect phones without manual Wi-Fi proxy config
-- **Domain filtering**: intercept only the traffic you need
-- **Request search**: keyword, content-type, multi-condition search
-- **JavaScript scripts**: dynamic request/response manipulation
-- **Request rewrite**: redirect, replace body, modify headers/params
-- **Request mapping**: respond with local files/scripts instead of remote server
-- **Request decryption**: AES key auto-decrypts message bodies
-- **Request blocking**: block requests by URL pattern
-- **History**: auto-save capture data; HAR import/export
-
----
-
-## Staying in sync with upstream
+For Codex, the repository includes a [capture workflow skill](skills/proxypin-capture-workflow/SKILL.md) that uses the Python helper. From the repository root, install it into your local skills directory:
 
 ```bash
-git fetch upstream
-git merge upstream/main
-git push origin mcp-main
+mkdir -p ~/.codex/skills
+cp -R skills/proxypin-capture-workflow ~/.codex/skills/
 ```
 
----
+Then ask Codex to use `proxypin-capture-workflow` to inspect a specific action you just performed. Start with a bounded task such as:
 
-## Upstream
+> Find the request that loaded the products list in my test app. Show the response structure and pagination fields. Keep credentials out of the answer.
 
-Original ProxyPin: [https://github.com/wanghongenpin/proxypin](https://github.com/wanghongenpin/proxypin)  
-Thanks to [@wanghongenpin](https://github.com/wanghongenpin) for the excellent original work.
+Other MCP clients need support for this server's **HTTP + SSE transport**. The endpoints are `/sse`, `/message` (JSON-RPC POST), and `/health`. Client configuration varies; the server does not currently provide a stdio transport or a Streamable HTTP `/mcp` endpoint. Use the helper first to check connectivity, and use `tools` to discover the tools your running build actually exposes.
 
-## MCP Project Origin
+## Walkthrough: turn a real response into an empty state
 
-The MCP Server implementation in this repository is based on [SuxyEE/proxypin-mcp](https://github.com/SuxyEE/proxypin-mcp), integrating the MCP Server directly into the ProxyPin process while preserving full capture capabilities.
+Use your own test app with a list endpoint. This is a workflow to try; the screenshots above are not a recording of this end-to-end example.
 
-Thanks to [@SuxyEE](https://github.com/SuxyEE) for the pioneering work.
+1. **Capture the normal state.** Load the products list, locate its request with `search_requests`, then use `get_request_detail` or `get_request_body` to inspect its response.
+2. **Create the empty state.** Ask the assistant to keep the response structure and replace only the record array, adjusting pagination fields to match an empty result. Put the rule in a named scenario.
+3. **Refresh the app.** Confirm that the actual screen shows its empty state.
+4. **Check the rule.** Use `diagnose_mock` with the new request's ID. It evaluates that request against the current configuration and includes rule hit counts; `list_mock_scenarios` also reports counts and conflicts.
+5. **Restore normal behavior.** Remove the rule you created, or disable its scenario in the Mock UI. Refresh again and check the original state.
 
----
+For example, if your test endpoint returns `{"items":[...],"total":3}`, this is the shape of the tool call to create a fixed empty response. Replace the URL and body with values from your own test app:
 
-## License
+```bash
+python3 skills/proxypin-capture-workflow/scripts/proxypin_mcp.py \
+  call add_rewrite_rule '{"url":"https://api.example.com/products","ruleType":"responseReplace","name":"Empty products","group":"Products empty state","body":"{\"items\":[],\"total\":0}"}'
+```
 
-Apache License 2.0, same as the upstream project.
+Before adding a rule, inspect `list_rewrite_rules`: adding one enables the global rewrite switch, which can also enable existing rules whose individual and group switches are on. The tool uses ProxyPin's URL wildcard/regular-expression matching, so a plain full URL is not an exact string comparison. Restrict the pattern to your test domain and path, then check its scope with `diagnose_mock`. The tool does not accept a method filter; if the same URL serves multiple methods, set the method in the rule editor before testing.
+
+To remove your rule, query `list_rewrite_rules` again and pass its **current index** to `remove_rewrite_rule`. To switch between saved scenarios, `activate_mock_scenario` enables the selected named group and disables the other named groups; ungrouped rules retain their own state.
+
+The assistant creates and manages persistent rules. Each response then uses those rules; it is not generated by an AI model on every request. Response rewriting can still contact the upstream server; it is not a standalone offline mock server.
+
+## Data and privacy
+
+The proxy, capture archives, and MCP server run locally. **An AI client may send the captured content it reads to its model provider.** Local storage does not make an AI-assisted session fully offline.
+
+- The Python helper masks common credential fields, URL query credentials, and Bearer tokens. This is partial redaction, not a guarantee: secrets inside arbitrary body text or unrecognized fields can remain. Direct MCP calls can return raw headers and bodies. Review content before sharing it with a model or publishing it.
+- Keep the MCP listener on loopback. It exposes captured data and tools that can change capture and rewrite state; do not forward it to a LAN or public endpoint.
+- Capture and modify only traffic you own or are authorized to test. Scope HTTPS decryption to the relevant domains. This project does not provide certificate-pinning bypass instructions.
+- Each new installation generates its own CA locally. Users upgrading from builds that shipped a shared CA should regenerate it, then reinstall and verify the new certificate. See [SECURITY.md](SECURITY.md).
+- When finished, disable the phone's proxy and remove certificates you no longer need. Keep raw captures, credentials, logs, and exports out of public issues and commits.
+
+## Build from source
+
+The repository's CI is configured for **Flutter 3.41.2**. For a macOS build, install Xcode and CocoaPods, then select that Flutter version with FVM:
+
+```bash
+fvm use 3.41.2
+fvm flutter pub get
+fvm flutter run -d macos
+```
+
+The macOS system-proxy helper on `main` requires trusted developer signing with a Team ID. Ad-hoc builds cannot use that helper and return `SYSTEM_PROXY_HELPER_UNTRUSTED_BUILD`. This helper was added after v1.3.0.
+
+The source includes other upstream platform targets, but this fork's v1.3.0 release provides macOS and Windows desktop downloads. See the [development and validation notes](README.md#开发与验证) for the project's checks.
+
+## Origins and license
+
+This is an unofficial derivative, with no endorsement or affiliation implied:
+
+- [wanghongenpin/proxypin](https://github.com/wanghongenpin/proxypin) — the original proxy application and engine.
+- [SuxyEE/proxypin-mcp](https://github.com/SuxyEE/proxypin-mcp) — early MCP integration.
+- [ouy160/proxypin-mcp-model](https://github.com/ouy160/proxypin-mcp-model) — the direct code baseline for this repository.
+
+This public repository starts from a sanitized source snapshot. Consult the upstream repositories for their original histories, and [NOTICE](NOTICE) for attribution. The project continues under the [Apache License 2.0](LICENSE).
